@@ -258,17 +258,42 @@ Random data guarantees:
   → No cleanup of fixed records needed between runs
 ```
 
-**Key methods:**
+**Key methods — generic only (all projects):**
 ```java
-TestDataFactory.randomId()           // 1 to 999999 (long)
-TestDataFactory.randomPetName()      // "Buddy", "Max", "Luna"...
-TestDataFactory.randomPetStatus()    // "available"|"pending"|"sold"
-TestDataFactory.petPayload(name, status)  // full Map for POST /pet
-TestDataFactory.randomPetPayload()        // random name + status
-TestDataFactory.orderPayload(petId)       // full Map for POST /order
-TestDataFactory.userPayload()             // full Map for POST /user
-TestDataFactory.nonExistentId()      // 999999999L (always 404)
-TestDataFactory.sqlInjectionPayload() // security boundary testing
+// ── Identity ──────────────────────────────────────────────────
+TestDataFactory.randomId()            // 1 to 999999 (long)
+TestDataFactory.randomEmail()         // realistic email address
+TestDataFactory.randomPhone()         // US-style phone number
+TestDataFactory.randomFullName()      // first + last name
+TestDataFactory.randomUsername()      // lowercase, no spaces
+TestDataFactory.randomString(length)  // alphanumeric string
+TestDataFactory.randomUuid()          // UUID string
+
+// ── Boundary / Negative ───────────────────────────────────────
+TestDataFactory.nonExistentId()       // 999999999L (always 404)
+TestDataFactory.oversizedString()     // 5000 chars (field limit test)
+TestDataFactory.sqlInjectionPayload() // SQL injection security test
+TestDataFactory.xssPayload()          // XSS security test
+```
+
+**Industry-specific factories (in each capstone):**
+```java
+// PetStore — api/petstore/PetTestDataFactory.java
+PetTestDataFactory.petPayload(name, status)  // POST /pet payload
+PetTestDataFactory.randomPetPayload()        // random pet payload
+PetTestDataFactory.randomPetName()           // "Buddy", "Max"...
+PetTestDataFactory.randomPetStatus()         // "available"|"pending"|"sold"
+PetTestDataFactory.orderPayload(petId)       // POST /store/order payload
+PetTestDataFactory.userPayload()             // POST /user payload
+
+// Insurance — api/insurance/InsuranceTestDataFactory.java
+InsuranceTestDataFactory.standardQuoteRequest()
+InsuranceTestDataFactory.teenDriverQuoteRequest()
+InsuranceTestDataFactory.highRiskQuoteRequest()
+
+// Healthcare — api/healthcare/FhirTestDataFactory.java (planned)
+FhirTestDataFactory.patientPayload()
+FhirTestDataFactory.claimPayload()
 ```
 
 ---
@@ -359,12 +384,21 @@ Benefit:  .statusCode(200).withinSla().hasField("id") reads like
           English — clear intent, easy to review in PRs.
 ```
 
-### Factory Pattern — `TestDataFactory`
+### Factory Pattern — Two-Tier Design
 ```
 Problem: Tests building raw Maps/POJOs inline creates duplication
          and breaks when schema changes.
-Solution: Factory methods centralize data construction.
-Benefit:  Schema change → fix one factory method → all tests fixed.
+Solution: Two-tier factory hierarchy:
+  Tier 1 → shared/TestDataFactory     — generic data (ALL projects)
+  Tier 2 → api/{capstone}/XxxTestDataFactory — domain data (ONE project)
+Benefit:  Schema change → fix one factory → all tests fixed.
+          shared/ stays clean — no industry-specific knowledge.
+
+Design principle applied: Single Responsibility + Common Reuse
+  TestDataFactory    → randomId, randomEmail, nonExistentId
+  PetTestDataFactory → petPayload, orderPayload, userPayload
+  InsuranceTestDataFactory → quoteRequest, policyRequest
+  FhirTestDataFactory → patientPayload, claimPayload (planned)
 ```
 
 ### Singleton / Static Utility — `EnvConfig`, `BaseConfig`
@@ -456,8 +490,10 @@ Thread 3 → UserTests  (@BeforeClass → 12 @Tests → @AfterClass)
 ```
 Example: PetTests.createPet_happyPath()
 
-1. TestDataFactory.petPayload("Buddy", "available")
+1. PetTestDataFactory.petPayload("Buddy", "available")
      → generates random id, category, tags, photoUrls
+     → uses TestDataFactory.randomId() internally
+     → lives in api/petstore/ — NOT in shared/
 
 2. AllureHelper.parameter("Pet Name", "Buddy")
      → written to allure-results/ as metadata
