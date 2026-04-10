@@ -2,9 +2,16 @@
 
 Welcome to the knowledge base for the `ai-test-automation` framework.
 
-This Wiki covers everything a hiring manager, engineer, or collaborator
-needs to understand the framework design, extend it to new industries,
-and run it in production.
+---
+
+## Framework Status
+
+| Metric | Value |
+|---|---|
+| **Total tests** | 87 passing, 0 failures |
+| **Industry capstones** | PetStore · Insurance · Healthcare |
+| **Shared library** | ApiClient · ApiClientFactory · AsyncApiClient · CRTP hierarchy |
+| **CI/CD** | GitHub Actions → Allure report on every push |
 
 ---
 
@@ -13,10 +20,14 @@ and run it in production.
 | Page | Description |
 |---|---|
 | [Framework Architecture](Framework-Architecture) | Design patterns, component breakdown, debug walkthrough |
-| [Healthcare Industry Guide](Healthcare-Industry) | FHIR APIs, HIPAA, medical terminology, test expansion |
-| [Insurance Industry Guide](Insurance-Industry) | Quote, policy, claims APIs, risk profiles, async patterns |
-| [How to Add a New Industry](How-To-Add-New-Industry) | Step-by-step playbook for any new capstone project |
-| [Interview Preparation](Interview-Preparation) | AI test automation interview Q&A, design patterns |
+| [ApiClientFactory](ApiClientFactory) | SOLID ISP — multi-server support, WireMock integration |
+| [AsyncApiClient](AsyncApiClient) | Polling, terminal state, exponential backoff patterns |
+| [Alternative Design Patterns](Alternative-Design-Patterns) | CRTP implementation, ResponseValidator hierarchy |
+| [Healthcare Industry Guide](Healthcare-Industry) | FHIR R4, HIPAA, async prior auth, 30 tests |
+| [Insurance Industry Guide](Insurance-Industry) | Quote, policy, claims, async MVR, 28 tests |
+| [How to Add a New Industry](How-To-Add-New-Industry) | Step-by-step playbook for any new capstone |
+| [IntelliJ Setup and Debugging](IntelliJ-Setup-and-Debugging) | Open project, run tests, debug walkthrough |
+| [Interview Preparation](Interview-Preparation) | AI test automation Q&A, design patterns |
 
 ---
 
@@ -25,23 +36,38 @@ and run it in production.
 **I want to run the tests:**
 → See [README Quick Start](../README#quick-start)
 
-**I want to add a new industry project:**
+**I want to understand ApiClientFactory:**
+→ See [ApiClientFactory](ApiClientFactory)
+
+**I want to add async polling to a test:**
+→ See [AsyncApiClient](AsyncApiClient)
+
+**I want to add a new industry capstone:**
 → See [How to Add a New Industry](How-To-Add-New-Industry)
 
-**I want to understand the architecture:**
-→ See [Framework Architecture](Framework-Architecture)
+**I want to understand CRTP:**
+→ See [Alternative Design Patterns](Alternative-Design-Patterns)
 
 **I am a hiring manager:**
 → See [README Project Highlights](../README#project-highlights)
-→ See [Interview Preparation](Interview-Preparation)
 
 ---
 
-## Framework Philosophy
+## Architecture Evolution
 
-> *"Every industry has APIs. Every API needs tests.
-> This framework makes adding a new industry a day of work, not a month."*
+```
+Phase 1 — Foundation (PetStore):
+  Static ApiClient → TestDataFactory → ResponseValidator
+  TestNG + RestAssured + Allure + GitHub Actions
 
-The shared library was designed so that any engineer familiar with
-Java and REST APIs can add a new industry capstone by following
-the playbook — without touching a single line of framework code.
+Phase 2 — Industry Capstones (Insurance):
+  WireMockHelper → InsuranceTestDataFactory (CRTP)
+  InsuranceResponseValidator (CRTP) → async polling
+
+Phase 3 — Multi-Server + FHIR (Healthcare):
+  ApiClientFactory (SOLID ISP) → ApiClient instantiable
+  AsyncApiClient (pollUntil / pollUntilTerminal / pollWithBackoff)
+  FhirModels → FhirTestDataFactory (CRTP)
+  HealthResponseValidator (CRTP)
+  Real HAPI FHIR server + WireMock hybrid approach
+```
