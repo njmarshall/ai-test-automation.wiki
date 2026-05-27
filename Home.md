@@ -25,6 +25,7 @@ Welcome to the knowledge base for the `ai-test-automation` framework.
 | [Alternative Design Patterns](Alternative-Design-Patterns) | CRTP implementation, ResponseValidator hierarchy |
 | [Healthcare Industry Guide](Healthcare-Industry) | FHIR R4, HIPAA, async prior auth, 30 tests |
 | [Insurance Industry Guide](Insurance-Industry) | Quote, policy, claims, async MVR, 28 tests |
+| [UI Test Architecture](UI-Test-Architecture) | Selenium + Playwright layout, per-thread factories, non-blocking UI job, ui-shared/ roadmap |
 | [How to Add a New Industry](How-To-Add-New-Industry) | Step-by-step playbook for any new capstone |
 | [IntelliJ Setup and Debugging](IntelliJ-Setup-and-Debugging) | Open project, run tests, debug walkthrough |
 | [Interview Preparation](Interview-Preparation) | AI test automation Q&A, design patterns |
