@@ -151,23 +151,32 @@ Why WireMock for Insurance?
   → Test async patterns (adjudication polling)
   → Industry-standard contract testing approach
 
-WireMock lifecycle in test classes:
-  @BeforeClass → WireMockHelper.start()
-                 api = ApiClientFactory.forWireMock()  ← MUST be after start()
-  @BeforeMethod → WireMockHelper.reset()  ← clean state per test
+WireMock lifecycle in test classes (one WireMock server per class):
+  @BeforeClass  → wireMock = WireMockHelper.startFor(getClass())
+                  api = ApiClientFactory.forWireMock(wireMock.port())
+  @BeforeMethod → wireMock.reset()  ← clean state per test
   @Test         → stub → call → assert
-  @AfterClass   → WireMockHelper.stop()
+  @AfterClass   → wireMock.stop()
 ```
 
 ### Key WireMock Rule
 
-```
-WireMockHelper.start() MUST precede ApiClientFactory.forWireMock().
+**Start the class's own WireMock server first, then pass its port to `ApiClientFactory.forWireMock(int port)`.**
 
-When the server is not running on port 8089, RestAssured silently
-falls back to localhost:8080 — no error, just wrong port.
-This was a hard-won debugging lesson during development.
+```java
+// In @BeforeClass:
+wireMock = WireMockHelper.startFor(getClass());
+api = ApiClientFactory.forWireMock(wireMock.port());
 ```
+
+`WireMockHelper.startFor(getClass())` starts a new `WireMockServer` on a
+free port chosen by the OS and returns the instance. `wireMock.port()`
+only knows the port once the server has started, so the client must be
+created after `startFor`.
+
+Each class owns its server: `reset()` in `@BeforeMethod` and `stop()` in
+`@AfterClass` only touch that class's server, so test classes running in
+parallel never wipe or stop each other's stubs.
 
 ---
 

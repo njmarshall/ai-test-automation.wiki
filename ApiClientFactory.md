@@ -1,8 +1,8 @@
 # ApiClientFactory
 
-> **SOLID — Interface Segregation Principle**
-> Each test class gets exactly the client it needs.
-> No test is forced to use a client configured for another server.
+> **Design — Static Factory Methods**
+> One static method per target server (`forPrimaryApi()`, `forWireMock(port)`, `forFhirApi()`),
+> each returning a configured `ApiClient` for that server.
 
 ---
 
@@ -39,8 +39,7 @@ The fix: `ApiClientFactory` — creates `ApiClient` instances per server.
 ## 2. The Problem It Solved
 
 ```
-BEFORE (violation of Interface Segregation):
-  Every Insurance test class duplicated 6 lines:
+BEFORE: every Insurance test class built its own WireMock RequestSpecification (6 duplicated lines)
 
   private static RequestSpecification wireMockSpec;
 
@@ -53,13 +52,15 @@ BEFORE (violation of Interface Segregation):
   And every API call used:
   RestAssured.given().spec(wireMockSpec).post("/claims", payload)
 
-AFTER (Interface Segregation):
+AFTER: static factory methods
   private static ApiClient api;
 
   api = ApiClientFactory.forWireMock();  // one line
 
   api.post("/claims", payload)           // clean
 ```
+
+Since PR #27, forWireMock takes the port of the class's own WireMock server.
 
 **Result:** 6 lines of duplicated setup → 1 line per test class.
 Zero `RequestSpecification` or `RequestSpecBuilder` imports in tests.
@@ -79,13 +80,24 @@ public void setup() {
     api = ApiClientFactory.forPrimaryApi();
 }
 
-// Insurance / Healthcare WireMock tests:
-private static ApiClient api;
+// Insurance / Healthcare WireMock tests — one WireMock server per class:
+private WireMockHelper wireMock;
+private ApiClient api;
 
-@BeforeClass
-public void setup() {
-    WireMockHelper.start();              // ← ALWAYS first!
-    api = ApiClientFactory.forWireMock();
+@BeforeClass(alwaysRun = true)
+public void suiteSetup() {
+    wireMock = WireMockHelper.startFor(getClass());   // own server, free port
+    api = ApiClientFactory.forWireMock(wireMock.port());
+}
+
+@AfterClass(alwaysRun = true)
+public void suiteTeardown() {
+    if (wireMock != null) wireMock.stop();
+}
+
+@BeforeMethod(alwaysRun = true)
+public void resetStubs() {
+    wireMock.reset();
 }
 
 // Healthcare real FHIR server:
@@ -120,7 +132,7 @@ Response r = api.delete("/pet/482916");
 | Method | Server | Port | Use For |
 |---|---|---|---|
 | `forPrimaryApi()` | BaseConfig.BASE_URL | configured | PetStore, any main API |
-| `forWireMock()` | localhost | 8089 | Insurance, Healthcare Claims, Payment |
+| `forWireMock(int port)` | localhost | the class's own WireMock port (free port chosen at start) | Insurance, Healthcare Claims, Prior Auth |
 | `forFhirApi()` | hapi.fhir.org/baseR4 | 443 | Healthcare Patient, Encounter |
 | `forUrl(String)` | custom | custom | Staging, specific microservices |
 | `forCreditBureau()` | CREDIT_API_URL env | 8089 default | Async credit checks (planned) |
@@ -130,47 +142,44 @@ Response r = api.delete("/pet/482916");
 
 ## 5. Critical Setup Rule
 
-**`WireMockHelper.start()` MUST be called BEFORE `ApiClientFactory.forWireMock()`.**
+**Start the class's own WireMock server first, then pass its port to `ApiClientFactory.forWireMock(int port)`.**
 
 ```java
-// WRONG — api created before server starts:
-@BeforeClass
-public void setup() {
-    api = ApiClientFactory.forWireMock();  // ← server not running!
-    WireMockHelper.start();
-}
-// Result: all tests connect to localhost:8080 (RestAssured default)
-
-// CORRECT — server starts first:
-@BeforeClass
-public void setup() {
-    WireMockHelper.start();                // ← server up first ✅
-    api = ApiClientFactory.forWireMock();  // ← now connects to 8089
-}
+// In @BeforeClass:
+wireMock = WireMockHelper.startFor(getClass());
+api = ApiClientFactory.forWireMock(wireMock.port());
 ```
 
-This was a hard-won lesson — when the server is not running,
-RestAssured silently falls back to `localhost:8080` instead of
-throwing a clear error. Always start WireMock before creating
-the client.
+`WireMockHelper.startFor(getClass())` starts a new `WireMockServer` on a
+free port chosen by the OS and returns the instance. `wireMock.port()`
+only knows the port once the server has started, so the client must be
+created after `startFor`.
+
+Each class owns its server: `reset()` in `@BeforeMethod` and `stop()` in
+`@AfterClass` only touch that class's server, so test classes running in
+parallel never wipe or stop each other's stubs.
 
 ---
 
 ## 6. Design Decisions
 
-### Why `private static ApiClient api`?
+### Does `api` need to be `static`?
 
-TestNG creates a new test class instance per `@Test` method.
-Without `static`, `@BeforeClass` sets `api` on one instance
-but all other instances have `api = null`.
+No. TestNG creates one instance of each test class by default and runs all
+of that class's `@Test` methods on it, so a field set in `@BeforeClass` is
+visible to every test in the class. (JUnit 5 is the one that creates a new
+instance per test method by default.)
+
+Since PR #27, the WireMock test classes use instance fields, because each
+class owns its own WireMock server:
 
 ```java
-// WRONG — null for all instances except the first:
+private WireMockHelper wireMock;
 private ApiClient api;
-
-// CORRECT — shared across all TestNG instances:
-private static ApiClient api;
 ```
+
+Some examples in §3 still use `private static ApiClient api;`. That works
+too, but it is not required.
 
 ### Why instantiable ApiClient?
 
@@ -191,15 +200,20 @@ ApiClient api = ApiClientFactory.forPrimaryApi();
 api.get("/pet/1")
 ```
 
-### Why hardcode port 8089 instead of `WireMockHelper.PORT`?
+### Why was the fixed port 8089 removed?
 
-`ApiClientFactory` lives in `shared/src/main/java`.
-`WireMockHelper` lives in `api/src/test/java`.
-`shared/` cannot import from `api/test/` — one-way dependency.
+`WireMockHelper` used to be one static server on fixed port 8089, shared by
+all five WireMock test classes, and the old no-arg `forWireMock()` hard-coded
+`http://localhost:8089` to match.
 
-Port 8089 is defined as a constant in both:
-- `WireMockHelper.PORT = 8089`
-- `ApiClientFactory.forWireMock()` URL = `http://localhost:8089`
+That made parallel test classes clash: they all tried to bind port 8089 and
+could reset or stop each other's server. In the PR #27 control run (old
+static helper, `parallel=classes`) this caused 16 `Failed to bind to
+/0.0.0.0:8089` errors.
+
+Since PR #27, each class starts its own server on a free port and passes
+that port to `ApiClientFactory.forWireMock(int port)`. There is
+deliberately no no-arg `forWireMock()` any more.
 
 ---
 

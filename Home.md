@@ -20,7 +20,7 @@ Welcome to the knowledge base for the `ai-test-automation` framework.
 | Page | Description |
 |---|---|
 | [Framework Architecture](Framework-Architecture) | Design patterns, component breakdown, debug walkthrough |
-| [ApiClientFactory](ApiClientFactory) | SOLID ISP — multi-server support, WireMock integration |
+| [ApiClientFactory](ApiClientFactory) | Static factory methods — one configured client per server, WireMock integration |
 | [AsyncApiClient](AsyncApiClient) | Polling, terminal state, exponential backoff patterns |
 | [Alternative Design Patterns](Alternative-Design-Patterns) | CRTP implementation, ResponseValidator hierarchy |
 | [Healthcare Industry Guide](Healthcare-Industry) | FHIR R4, HIPAA, async prior auth, 30 tests |
@@ -65,7 +65,7 @@ Phase 2 — Industry Capstones (Insurance):
   InsuranceResponseValidator (CRTP) → async polling
 
 Phase 3 — Multi-Server + FHIR (Healthcare):
-  ApiClientFactory (SOLID ISP) → ApiClient instantiable
+  ApiClientFactory (Static factory methods) → ApiClient instantiable
   AsyncApiClient (pollUntil / pollUntilTerminal / pollWithBackoff)
   FhirModels → FhirTestDataFactory (CRTP)
   HealthResponseValidator (CRTP)
